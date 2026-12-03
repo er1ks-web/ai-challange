@@ -3,7 +3,18 @@ import { SESSION_COOKIE, safeEqual, sessionToken } from "./lib/session";
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (pathname.startsWith("/login") || pathname.startsWith("/api/cron")) return NextResponse.next();
+  // TikTok "Verify URL properties": serve the signature file it asks for.
+  // Paste the file contents into the TIKTOK_VERIFY variable; any /tiktok….txt name works.
+  if (/^\/tiktok[\w-]*\.txt$/.test(pathname) && process.env.TIKTOK_VERIFY) {
+    return new NextResponse(process.env.TIKTOK_VERIFY.trim(), { headers: { "content-type": "text/plain" } });
+  }
+  if (
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/api/cron") ||
+    pathname === "/terms" ||
+    pathname === "/privacy"
+  )
+    return NextResponse.next();
 
   const cookie = req.cookies.get(SESSION_COOKIE)?.value;
   if (cookie && process.env.APP_PASSWORD && safeEqual(cookie, await sessionToken())) {
