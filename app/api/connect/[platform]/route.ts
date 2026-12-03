@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ platform: s
   const uri = redirectUri(base, platform);
   let target: string;
   if (platform === "instagram") {
-    if (!igConfigured()) return NextResponse.redirect(`${base}/setup?error=${encodeURIComponent("Add INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET first")}`);
+    if (!igConfigured()) return NextResponse.redirect(`${base}/setup?error=${encodeURIComponent("Add INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET and INSTAGRAM_CONFIG_ID first")}`);
     target = igAuthUrl(uri, state);
   } else if (platform === "tiktok") {
     if (!ttConfigured()) return NextResponse.redirect(`${base}/setup?error=${encodeURIComponent("Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET first")}`);

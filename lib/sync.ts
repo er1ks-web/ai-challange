@@ -2,7 +2,7 @@ import { num, q, type Row } from "./db";
 import { decrypt, encrypt } from "./crypto";
 import { getWindow, type ChallengeWindow } from "./challenge";
 import type { Platform, PostData, Profile } from "./platforms/meta";
-import { igPosts, igProfile, igRefresh } from "./platforms/instagram";
+import { igPosts, igProfile } from "./platforms/instagram";
 import { ttPosts, ttProfile, ttRefresh } from "./platforms/tiktok";
 import { ytFindChannel, ytPosts } from "./platforms/youtube";
 import { getSettings, setSettings } from "./settings";
@@ -58,14 +58,8 @@ async function refreshIfNeeded(c: Row): Promise<string | null> {
   const exp = c.token_expires_at ? new Date(c.token_expires_at).getTime() : null;
   const now = Date.now();
 
-  if (c.platform === "instagram" && token && exp && exp - now < 10 * 864e5) {
-    const r = await igRefresh(token);
-    await q("update connections set access_token=$2, token_expires_at=$3 where id=$1", [
-      c.id,
-      encrypt(r.accessToken),
-      r.expiresAt.toISOString(),
-    ]);
-    return r.accessToken;
+  if (c.platform === "instagram" && exp && exp < now) {
+    throw new Error("Instagram login expired, reconnect the account");
   }
 
   if (c.platform === "tiktok" && (!token || !exp || exp - now < 60 * 60e3)) {
@@ -94,7 +88,7 @@ async function fetchPlatform(c: Row, win: ChallengeWindow, withPosts: boolean) {
   if (!token) throw new Error("Missing login, reconnect the account");
   if (c.platform === "instagram") {
     const profile = await igProfile(token);
-    const posts = withPosts ? await igPosts(token, since, until) : [];
+    const posts = withPosts ? await igPosts(token, since, until, profile.externalId) : [];
     return { profile, posts };
   }
   if (c.platform === "tiktok") {

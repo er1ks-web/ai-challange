@@ -1,63 +1,68 @@
+import { createHmac } from "node:crypto";
 import { fetchJson, type PostData, type Profile } from "./meta";
 
-// Instagram API with Instagram Login (Creator / Business accounts).
-const GRAPH = "https://graph.instagram.com";
+// Instagram API with Unified login (Facebook Login for Business + a configuration
+// with Instagram assets). New Meta apps only get this setup. The login returns a
+// business system-user token; with the configuration's expiry set to "Never" it
+// doesn't need refreshing. No Facebook Page is needed.
+const GRAPH = "https://graph.facebook.com";
 const V = "v23.0";
-const SCOPES = "instagram_business_basic,instagram_business_manage_insights";
 
-export const igConfigured = () => !!(process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET);
+const appId = () => process.env.INSTAGRAM_APP_ID!;
+const appSecret = () => process.env.INSTAGRAM_APP_SECRET!;
+
+export const igConfigured = () =>
+  !!(process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET && process.env.INSTAGRAM_CONFIG_ID);
+
+/** Graph URL with access_token and appsecret_proof (needed if "Require app secret" is on). */
+function g(path: string, token: string, params: Record<string, string> = {}): string {
+  const u = new URL(path.startsWith("http") ? path : `${GRAPH}/${V}/${path}`);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  u.searchParams.set("access_token", token);
+  u.searchParams.set("appsecret_proof", createHmac("sha256", appSecret()).update(token).digest("hex"));
+  return u.toString();
+}
 
 export function igAuthUrl(redirectUri: string, state: string): string {
-  const u = new URL("https://www.instagram.com/oauth/authorize");
-  u.searchParams.set("client_id", process.env.INSTAGRAM_APP_ID!);
+  const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`);
+  u.searchParams.set("client_id", appId());
+  u.searchParams.set("config_id", process.env.INSTAGRAM_CONFIG_ID!);
   u.searchParams.set("redirect_uri", redirectUri);
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", SCOPES);
+  u.searchParams.set("override_default_response_type", "true");
   u.searchParams.set("state", state);
   return u.toString();
 }
 
 export async function igExchangeCode(code: string, redirectUri: string) {
-  const body = new URLSearchParams({
-    client_id: process.env.INSTAGRAM_APP_ID!,
-    client_secret: process.env.INSTAGRAM_APP_SECRET!,
-    grant_type: "authorization_code",
-    redirect_uri: redirectUri,
-    code,
-  });
-  const short = await fetchJson<{ access_token: string; user_id: number | string }>(
-    "https://api.instagram.com/oauth/access_token",
-    { method: "POST", body },
-  );
-  const long = await fetchJson<{ access_token: string; expires_in: number }>(
-    `${GRAPH}/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(
-      process.env.INSTAGRAM_APP_SECRET!,
-    )}&access_token=${encodeURIComponent(short.access_token)}`,
-  );
+  const u = new URL(`${GRAPH}/${V}/oauth/access_token`);
+  u.searchParams.set("client_id", appId());
+  u.searchParams.set("client_secret", appSecret());
+  u.searchParams.set("redirect_uri", redirectUri);
+  u.searchParams.set("code", code);
+  const r = await fetchJson<{ access_token: string; expires_in?: number }>(u.toString());
   return {
-    accessToken: long.access_token,
-    expiresAt: new Date(Date.now() + long.expires_in * 1000),
+    accessToken: r.access_token,
+    expiresAt: r.expires_in ? new Date(Date.now() + r.expires_in * 1000) : null,
   };
 }
 
-/** Long-lived tokens last 60 days and can be refreshed once they are a day old. */
-export async function igRefresh(token: string) {
-  const r = await fetchJson<{ access_token: string; expires_in: number }>(
-    `${GRAPH}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`,
+async function igAccountId(token: string): Promise<string> {
+  const r = await fetchJson<{ data?: { id: string; username?: string }[] }>(
+    g("me/assigned_instagram_accounts", token, { fields: "id,username" }),
   );
-  return { accessToken: r.access_token, expiresAt: new Date(Date.now() + r.expires_in * 1000) };
+  const id = r.data?.[0]?.id;
+  if (!id) throw new Error("No Instagram account was shared during login. Reconnect and pick your Instagram account.");
+  return id;
 }
 
 export async function igProfile(token: string): Promise<Profile> {
-  const r = await fetchJson<{
-    user_id?: string;
-    id: string;
-    username: string;
-    profile_picture_url?: string;
-    followers_count?: number;
-  }>(`${GRAPH}/${V}/me?fields=user_id,username,profile_picture_url,followers_count&access_token=${encodeURIComponent(token)}`);
+  const id = await igAccountId(token);
+  const r = await fetchJson<{ id: string; username: string; profile_picture_url?: string; followers_count?: number }>(
+    g(id, token, { fields: "id,username,profile_picture_url,followers_count" }),
+  );
   return {
-    externalId: String(r.user_id ?? r.id),
+    externalId: String(r.id),
     handle: `@${r.username}`,
     avatarUrl: r.profile_picture_url ?? null,
     followers: typeof r.followers_count === "number" ? r.followers_count : null,
@@ -79,7 +84,7 @@ type IgMedia = {
 async function igViews(mediaId: string, token: string): Promise<number> {
   try {
     const r = await fetchJson<{ data?: { values?: { value: number }[]; total_value?: { value: number } }[] }>(
-      `${GRAPH}/${V}/${mediaId}/insights?metric=views&access_token=${encodeURIComponent(token)}`,
+      g(`${mediaId}/insights`, token, { metric: "views" }),
     );
     const m = r.data?.[0];
     return Number(m?.values?.[0]?.value ?? m?.total_value?.value ?? 0);
@@ -88,10 +93,13 @@ async function igViews(mediaId: string, token: string): Promise<number> {
   }
 }
 
-export async function igPosts(token: string, since: Date, until: Date): Promise<PostData[]> {
+export async function igPosts(token: string, since: Date, until: Date, accountId?: string): Promise<PostData[]> {
+  const id = accountId ?? (await igAccountId(token));
   const out: PostData[] = [];
-  let url: string | null =
-    `${GRAPH}/${V}/me/media?fields=id,caption,media_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(token)}`;
+  let url: string | null = g(`${id}/media`, token, {
+    fields: "id,caption,media_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count",
+    limit: "50",
+  });
   for (let page = 0; url && page < 6; page++) {
     const r: { data: IgMedia[]; paging?: { next?: string } } = await fetchJson(url);
     let reachedOld = false;

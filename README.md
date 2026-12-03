@@ -57,7 +57,7 @@ deployed Railway site. YouTube works locally once `YOUTUBE_API_KEY` is set.
    - `APP_PASSWORD` = the password you both use
    - `SESSION_SECRET` = a long random string (don't change it later: it encrypts saved logins)
    - `APP_URL` = your Railway https domain (Settings → Networking → Generate Domain), no trailing slash
-   - `YOUTUBE_API_KEY`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`
+   - `YOUTUBE_API_KEY`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_CONFIG_ID`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`
 5. Redeploy. Railway rebuilds automatically on every push to GitHub.
 
 The app updates every account every 3 hours from inside the web server (adjustable in Admin).
@@ -68,7 +68,7 @@ Optionally set `CRON_SECRET` and call `/api/cron/sync?key=<CRON_SECRET>` from an
 The full step-by-step list is on the site's **To-do** page.
 
 - **YouTube**: Google Cloud console → enable *YouTube Data API v3* → create an API key. Each player pastes their channel @handle on the Connect page.
-- **Instagram**: both accounts must be **Creator** (or Business) accounts. Create a Meta app with *Instagram API with Instagram Login*, add the redirect URL from the Connect page, and add both accounts as *Instagram testers*, so no app review is needed.
+- **Instagram**: both accounts must be **Creator** (or Business) accounts. Create a Meta app with the *Manage messaging & content on Instagram* use case. Under *API setup with Unified login*, create a configuration (token expiry **Never**, Instagram account asset, permissions `instagram_basic` + `instagram_manage_insights`), register the redirect URL from the Admin page, and copy its configuration ID. App ID + secret are in App settings > Basic. Add both accounts as *Instagram testers*, so no app review is needed.
 - **TikTok**: create a TikTok for Developers app with Login Kit + Display API (scopes `user.info.basic`, `user.info.stats`, `video.list`), add the redirect URL, and add both accounts as **sandbox** target users.
 
 ## How it works

@@ -105,7 +105,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <tr>
                 <td>Instagram</td>
                 <td style={{ textAlign: "left" }} className="muted">
-                  Meta app with Instagram login → <code>INSTAGRAM_APP_ID</code>, <code>INSTAGRAM_APP_SECRET</code>. Redirect URL <code>{redirectUri(base, "instagram")}</code>. Add both players as Instagram testers.
+                  Meta app (Instagram API, Unified login): App ID and secret from App settings → Basic → <code>INSTAGRAM_APP_ID</code>, <code>INSTAGRAM_APP_SECRET</code>; configuration ID → <code>INSTAGRAM_CONFIG_ID</code>. Redirect URL <code>{redirectUri(base, "instagram")}</code>. Add both players as Instagram testers.
                 </td>
                 <td><Env ok={env.instagram} /></td>
               </tr>
