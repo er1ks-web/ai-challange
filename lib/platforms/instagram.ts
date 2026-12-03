@@ -31,6 +31,9 @@ export function igAuthUrl(redirectUri: string, state: string): string {
   u.searchParams.set("response_type", "code");
   u.searchParams.set("override_default_response_type", "true");
   u.searchParams.set("state", state);
+  // Shows "Log in with Instagram" next to Facebook, so players can pick an account
+  // that isn't linked to a Facebook business portfolio yet.
+  u.searchParams.set("prompt", "login");
   return u.toString();
 }
 
