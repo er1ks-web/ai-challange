@@ -1,5 +1,10 @@
 # AI Influencer Challenge
 
+> **Single-player mode.** `main` tracks one player's 30-day growth across TikTok, Instagram and
+> YouTube. The start date can be in the past (Setup step 4 or Admin), and starting follower counts
+> can be typed in on Admin. Resetting the challenge never removes connected accounts.
+> The original two-player version is on the **`two-player`** branch.
+
 A password-protected site for a 30-day views race between two AI influencers.
 It pulls views, likes, comments and followers from **TikTok, Instagram and YouTube**
 automatically, scores them, and shows a head-to-head leaderboard, a profile page per
