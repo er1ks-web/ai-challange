@@ -24,7 +24,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ platform: s
   const saved = req.cookies.get("aic_oauth")?.value;
   if (!code || !state || saved !== `${platform}:${state}`) return fail("Login expired or was started in another browser, try again");
   const participantId = Number(state.split(".")[1]);
-  if (participantId !== Number(req.cookies.get("aic_player")?.value)) return fail("Login was started by the other player, try again");
+  if (!participantId) return fail("Login expired, try again");
   const uri = redirectUri(base, platform);
 
   try {

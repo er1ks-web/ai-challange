@@ -13,6 +13,7 @@ import { ytConfigured, ytFindChannel } from "@/lib/platforms/youtube";
 import { DEFAULT_WEIGHTS, getSettings, setSettings } from "@/lib/settings";
 import { startChallengeNow, startIfEveryoneReady } from "@/lib/setup";
 import { saveConnection, syncAll, syncConnection } from "@/lib/sync";
+import { addDays, dayKey, zonedLocalToDate } from "@/lib/time";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const posNum = (f: FormData, k: string, fallback: number) => {
@@ -134,17 +135,51 @@ export async function startNow() {
   done("/", "The challenge has started!");
 }
 
-export async function resetChallenge() {
-  await setSettings({ startAt: null });
-  await q("delete from posts where is_demo = false");
-  await q("delete from snapshots where is_demo = false");
-  await q("update participants set ready_at = null");
-  done("/admin", "Challenge reset. Both players need to press Ready again.");
+/**
+ * Sets when the challenge started. It can be in the past: posts published since then are
+ * pulled in on the next update. Connected accounts are never touched.
+ */
+export async function setStart(f: FormData) {
+  const back = str(f, "back") || "/admin";
+  const s = await getSettings();
+  const start = zonedLocalToDate(str(f, "start"), s.timezone);
+  if (!start) done(back, "Pick a start date and time");
+  const end = new Date(start.getTime() + s.durationDays * 864e5);
+  if (end.getTime() <= Date.now()) {
+    done(back, `That start date is more than ${s.durationDays} days ago, so the challenge would already be over`);
+  }
+  await clearDemo(await getDb());
+  // Daily snapshots from before the new start no longer belong to the challenge.
+  await q("delete from snapshots where is_demo = false and day < $1", [dayKey(start, s.timezone)]);
+  await q("delete from snapshots where is_demo = false and day >= $1", [addDays(dayKey(end, s.timezone), 1)]);
+  await setSettings({ startAt: start.toISOString() });
+  await syncAll();
+  done(back, start.getTime() > Date.now() ? "Start date saved" : "Challenge started. Posts since the start date are pulled in.");
 }
 
+export async function saveStartFollowers(f: FormData) {
+  const out: Record<string, number> = {};
+  for (const pl of ["tiktok", "instagram", "youtube"]) {
+    const raw = str(f, pl).replace(/[\s,]/g, "");
+    if (raw === "") continue;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) out[pl] = Math.round(n);
+  }
+  await setSettings({ startFollowers: out });
+  done("/admin", "Starting followers saved");
+}
+
+/** Clears the start date and the daily history. Connected accounts and posts stay. */
+export async function resetChallenge() {
+  await setSettings({ startAt: null });
+  await q("delete from snapshots where is_demo = false");
+  await q("update participants set ready_at = null");
+  done("/admin", "Challenge reset. Your connected accounts are kept.");
+}
+
+/** Clears the profile only. Connected accounts are kept. */
 export async function resetPlayer(f: FormData) {
   const id = Number(f.get("participant"));
-  await q("delete from connections where participant_id=$1", [id]);
   await q(
     "update participants set name='Player ' || slot, avatar_url=null, claimed_at=null, profile_done=false, accounts_done=false, ready_at=null where id=$1",
     [id],

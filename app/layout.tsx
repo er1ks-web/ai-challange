@@ -4,14 +4,14 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import Avatar from "@/components/Avatar";
 import Nav from "@/components/Nav";
-import { getParticipants, type Participant } from "@/lib/challenge";
+import type { Participant } from "@/lib/challenge";
 import { getMe } from "@/lib/me";
 import { getSettings } from "@/lib/settings";
 import { SESSION_COOKIE } from "@/lib/session";
 
 export const metadata: Metadata = {
   title: "AI Influencer Challenge",
-  description: "30-day views race between two AI influencers",
+  description: "30-day AI influencer growth challenge",
   robots: { index: false, follow: false },
 };
 
@@ -19,12 +19,10 @@ export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const loggedIn = !!(await cookies()).get(SESSION_COOKIE);
-  let players: { id: number; name: string }[] = [];
   let demo = false;
   let me: Participant | null = null;
   if (loggedIn) {
     try {
-      players = (await getParticipants()).map((p) => ({ id: p.id, name: p.profile_done ? p.name : `Player ${p.slot}` }));
       demo = !!(await getSettings()).demoStart;
       me = await getMe();
     } catch {
@@ -42,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <span className="brand-mark" aria-hidden="true" />
                 AI Influencer Challenge
               </Link>
-              {me && <Nav players={players} />}
+              {me && <Nav />}
               {me && (
                 <Link href="/setup" className="me-chip" title="Your setup and profile">
                   <Avatar name={me.profile_done ? me.name : String(me.slot)} color={me.color} src={me.avatar_url} size={26} />

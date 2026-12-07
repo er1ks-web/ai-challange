@@ -127,12 +127,23 @@ export async function getStandings() {
 
   const conns = await q("select participant_id, platform, followers from connections");
 
+  // Per-post rows, used to estimate the days before tracking began (a start date in the past).
+  const postRows = win.started
+    ? await q(
+        `select participant_id, platform, published_at, views, likes, comments
+           from posts
+          where is_demo = $1 and published_at >= $2 and published_at < $3`,
+        [win.demo, win.start!.toISOString(), win.end!.toISOString()],
+      )
+    : [];
+  const manualBase: Partial<Record<string, number>> = win.demo ? {} : settings.startFollowers;
+
   const standings: Standing[] = participants.map((p) => {
     const platforms: PlatformStats[] = PLATFORMS.map((platform) => {
       const a = postAgg.find((r) => r.participant_id === p.id && r.platform === platform);
       const ps = snaps.filter((r) => r.participant_id === p.id && r.platform === platform);
       const withF = ps.filter((r) => r.followers !== null);
-      const baseline = withF.length ? num(withF[0].followers) : null;
+      const baseline = manualBase[platform] ?? (withF.length ? num(withF[0].followers) : null);
       const conn = conns.find((c) => c.participant_id === p.id && c.platform === platform);
       const current = win.demo
         ? withF.length ? num(withF[withF.length - 1].followers) : null
@@ -167,14 +178,42 @@ export async function getStandings() {
     const baselines: Record<string, number | null> = {};
     for (const platform of PLATFORMS) {
       const first = snaps.find((r) => r.participant_id === p.id && r.platform === platform && r.followers !== null);
-      baselines[platform] = first ? num(first.followers) : null;
+      baselines[platform] = manualBase[platform] ?? (first ? num(first.followers) : null);
     }
+    // Before a platform's first snapshot, estimate each day from the posts published up to
+    // that day (with their current numbers). Followers gained are unknown for those days.
+    const firstSnapDay: Record<string, string | null> = {};
+    for (const platform of PLATFORMS) {
+      const fsn = snaps.find((r) => r.participant_id === p.id && r.platform === platform);
+      firstSnapDay[platform] = fsn ? String(fsn.day) : null;
+    }
+    const myPosts = postRows
+      .filter((r) => r.participant_id === p.id)
+      .map((r) => ({
+        platform: r.platform as string,
+        day: dayKey(new Date(r.published_at), win.tz),
+        views: num(r.views),
+        likes: num(r.likes),
+        comments: num(r.comments),
+      }));
+    const estimate = (platform: string, day: string) => {
+      let views = 0, likes = 0, comments = 0;
+      for (const x of myPosts) {
+        if (x.platform === platform && x.day <= day) {
+          views += x.views;
+          likes += x.likes;
+          comments += x.comments;
+        }
+      }
+      return { views, likes, comments, followers: null as number | null };
+    };
     for (const day of days) {
       let views = 0, likes = 0, comments = 0, followersGained = 0;
       for (const platform of PLATFORMS) {
         const s = snaps.find((r) => r.participant_id === p.id && r.platform === platform && r.day === day);
         if (s) last[platform] = { views: num(s.views), likes: num(s.likes), comments: num(s.comments), followers: numOrNull(s.followers) };
-        const l = last[platform];
+        const fsd = firstSnapDay[platform];
+        const l = !win.demo && (fsd === null || day < fsd) ? estimate(platform, day) : last[platform];
         if (!l) continue;
         views += l.views;
         likes += l.likes;

@@ -29,7 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <form action={login} className="card login">
         <span className="brand-mark" style={{ display: "block", width: 32, height: 32, borderRadius: 9 }} aria-hidden="true" />
         <h1>AI Influencer Challenge</h1>
-        <p className="muted" style={{ margin: "0 0 18px" }}>Enter the password to see the leaderboard.</p>
+        <p className="muted" style={{ margin: "0 0 18px" }}>Enter the password to see the dashboard.</p>
         {e === "wrong" && <div className="flash error">Wrong password.</div>}
         {e === "unset" && <div className="flash error">APP_PASSWORD is not set on the server yet.</div>}
         <input type="hidden" name="next" value={next ?? "/"} />

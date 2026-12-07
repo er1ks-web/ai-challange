@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export default function Nav({ players }: { players: { id: number; name: string }[] }) {
+export default function Nav() {
   const path = usePathname();
   const links = [
-    { href: "/", label: "Leaderboard" },
-    ...players.map((p) => ({ href: `/p/${p.id}`, label: p.name })),
-    { href: "/setup", label: "My setup" },
+    { href: "/", label: "Dashboard" },
+    { href: "/setup", label: "Setup" },
     { href: "/admin", label: "Admin" },
   ];
   return (

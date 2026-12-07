@@ -18,13 +18,6 @@ export async function middleware(req: NextRequest) {
 
   const cookie = req.cookies.get(SESSION_COOKIE)?.value;
   if (cookie && process.env.APP_PASSWORD && safeEqual(cookie, await sessionToken())) {
-    // Logged in: everyone first says which player they are.
-    if (!req.cookies.get("aic_player")?.value && !pathname.startsWith("/welcome") && !pathname.startsWith("/api/")) {
-      const url = req.nextUrl.clone();
-      url.pathname = "/welcome";
-      url.search = "";
-      return NextResponse.redirect(url);
-    }
     return NextResponse.next();
   }
 

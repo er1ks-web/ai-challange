@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { igAuthUrl, igConfigured } from "@/lib/platforms/instagram";
 import { ttAuthUrl, ttConfigured } from "@/lib/platforms/tiktok";
+import { getSoloPlayer } from "@/lib/me";
 import { appUrl, redirectUri } from "@/lib/url";
 
 export const dynamic = "force-dynamic";
@@ -9,9 +10,8 @@ export const dynamic = "force-dynamic";
 /** Starts the OAuth login for the player using this browser: /api/connect/instagram */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ platform: string }> }) {
   const { platform } = await ctx.params;
-  const participant = Number(req.cookies.get("aic_player")?.value);
+  const participant = (await getSoloPlayer()).id;
   const base = appUrl(req.headers);
-  if (!participant) return NextResponse.redirect(`${base}/welcome`);
 
   const state = `${crypto.randomBytes(16).toString("hex")}.${participant}`;
   const uri = redirectUri(base, platform);

@@ -12,7 +12,8 @@ import { ttConfigured } from "@/lib/platforms/tiktok";
 import { ytConfigured } from "@/lib/platforms/youtube";
 import { getSettings } from "@/lib/settings";
 import { getSetupStatuses } from "@/lib/setup";
-import { connectYouTube, disconnect, saveProfile, setAccountsDone, setReady, switchPlayer, syncOne } from "../actions";
+import { dateToZonedLocal } from "@/lib/time";
+import { connectYouTube, disconnect, saveProfile, setAccountsDone, setStart, syncOne } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -21,15 +22,15 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   const me = await requireMe();
   const statuses = await getSetupStatuses();
   const mine = statuses.find((s) => s.participant.id === me.id)!;
-  const other = statuses.find((s) => s.participant.id !== me.id)!;
   const conns = await q("select * from connections where participant_id=$1", [me.id]);
   const settings = await getSettings();
   const win = getWindow({ ...settings, demoStart: null });
   const configured: Record<Platform, boolean> = { tiktok: ttConfigured(), instagram: igConfigured(), youtube: ytConfigured() };
 
-  const steps = [mine.profile, mine.accounts, mine.connected, mine.ready];
+  const steps = [mine.profile, mine.accounts, mine.connectedCount > 0, !!win.start];
   const active = steps.findIndex((d) => !d); // -1 = all done
-  const otherName = other.profile ? other.participant.name : `Player ${other.participant.slot}`;
+  const startValue = dateToZonedLocal(win.start ?? new Date(), settings.timezone);
+  const fmt = (d: Date) => d.toLocaleString("en-GB", { timeZone: settings.timezone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   return (
     <div className="stack setup">
@@ -41,46 +42,26 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
             <p>
               {win.started
                 ? "The challenge is running. You can still edit your profile and accounts here."
-                : `4 quick steps. The challenge starts automatically when you and ${otherName} have both finished.`}
+                : `Set up your AI influencer and pick when your ${settings.durationDays}-day challenge starts.`}
             </p>
           </div>
         </div>
-        <form action={switchPlayer}>
-          <button className="btn sm">Not {mine.profile ? me.name : `Player ${me.slot}`}? Switch</button>
-        </form>
       </div>
 
       {msg && <div className="flash">{msg}</div>}
       {ok && <div className="flash">{ok} connected.</div>}
       {error && <div className="flash error">{error}</div>}
 
-      {!win.started && (
-        <div className="progress-strip card">
-          {[mine, other].map((s) => (
-            <div key={s.participant.id} className="ps-row">
-              <Avatar name={s.profile ? s.participant.name : String(s.participant.slot)} color={s.participant.color} src={s.profile ? s.participant.avatar_url : null} size={28} />
-              <span className="ps-name">{s === mine ? "You" : otherName}</span>
-              <div className="ps-bar" aria-label={`${s.stepsDone} of 4 steps done`}>
-                {[0, 1, 2, 3].map((i) => (
-                  <span key={i} className={i < s.stepsDone ? "on" : ""} />
-                ))}
-              </div>
-              <span className="faint small tnum">{s.ready ? "Ready" : `${s.stepsDone}/4`}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
       <Step n={1} title="Your profile" done={mine.profile} active={active === 0}
         summary={<span className="muted">{me.name}</span>}>
-        <p className="sub">Pick your AI influencer's name, a photo and your colour on the leaderboard.</p>
+        <p className="sub">Pick your AI influencer's name, a photo and a colour for the charts.</p>
         <ProfileForm
           action={saveProfile}
           name={me.name}
           color={me.color}
           avatarUrl={me.avatar_url}
           colors={PLAYER_COLORS}
-          takenColor={other.participant.claimed_at ? other.participant.color : null}
+          takenColor={null}
           done={mine.profile}
         />
       </Step>
@@ -101,8 +82,8 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         </form>
       </Step>
 
-      <Step n={3} title="Connect your accounts" done={mine.connected} active={active === 2}
-        summary={<span className="muted">All 3 connected</span>}>
+      <Step n={3} title="Connect your accounts" done={mine.connectedCount > 0} active={active === 2}
+        summary={<span className="muted">{mine.connectedCount} of 3 connected</span>}>
         <p className="sub">Log in once on each platform so your views update automatically. Only you see this.</p>
         {PLATFORMS.map((pl) => {
           const c = conns.find((x) => x.platform === pl);
@@ -154,37 +135,34 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
           );
         })}
         <p className="faint small" style={{ marginTop: 8 }}>
-          Instagram: log in with your influencer's Instagram account (it must be a Creator account). If it says the app isn&apos;t available, ask the site admin to add you as a tester.
+          Instagram: log in with your influencer's Instagram account (it must be a Creator account). If it says the app isn&apos;t available, add the account as an Instagram Tester in the Meta app first. Connected accounts stay connected, even if you reset the challenge.
         </p>
       </Step>
 
-      <Step n={4} title="Get ready for the challenge" done={mine.ready} active={active === 3}
-        summary={<span className="muted">{win.started ? "Challenge running" : `Waiting for ${otherName}`}</span>}>
-        <p className="sub">What you&apos;ll need to post every day for {settings.durationDays} days.</p>
+      <Step n={4} title="Start your challenge" done={!!win.start} active={active === 3}
+        summary={<span className="muted">{win.start ? `Started ${fmt(win.start)}` : "Not started"}</span>}>
+        <p className="sub">
+          Pick when your {settings.durationDays} days started. It can be in the past if you&apos;re already in it: posts
+          published since then are counted. The challenge ends exactly {settings.durationDays} days later.
+        </p>
+        <form action={setStart} className="btn-row">
+          <input type="hidden" name="back" value="/setup" />
+          <input name="start" type="datetime-local" className="input" defaultValue={startValue} required style={{ width: "auto" }} aria-label="Challenge start" />
+          <button className="btn primary">{win.start ? "Change start date" : "Start challenge"}</button>
+        </form>
+        <p className="faint small">Time zone: {settings.timezone}. Starting follower counts can be typed in on the Admin page.</p>
         <ul className="howto">
           <li><strong>A consistent face:</strong> an AI image tool that can reuse the same character. Make 20–30 reference images of your influencer.</li>
           <li><strong>Video:</strong> an AI image-to-video tool to turn those images into short clips.</li>
           <li><strong>Voice:</strong> an AI voice tool, if your influencer talks.</li>
           <li><strong>Editing:</strong> a phone editor with auto-captions for 9:16 videos.</li>
-          <li><strong>A head start:</strong> have your first 3–5 posts ready before you press Ready.</li>
         </ul>
         <div className="rules">
           <strong>Rules</strong>
           <span>Only posts published after the start count · no buying views, followers or bots · no paid ads · turn on the AI-generated label when posting.</span>
         </div>
-        <p className="faint small">Points: 1 per view, {settings.weights.like} per like, {settings.weights.comment} per comment, {settings.weights.follower} per new follower.</p>
-        {win.started ? (
-          <Link href="/" className="btn primary">Go to the leaderboard</Link>
-        ) : (
-          <form action={setReady} className="btn-row">
-            <input type="hidden" name="value" value={mine.ready ? "false" : "true"} />
-            <button className={`btn ${mine.ready ? "" : "primary"}`} disabled={!mine.ready && active !== 3}>
-              {mine.ready ? "I'm not ready after all" : "I'm ready, start when we both are"}
-            </button>
-            {!mine.ready && active !== 3 && <span className="faint small">Finish steps 1–3 first.</span>}
-            {mine.ready && <span className="muted small">{other.ready ? "Starting…" : `Waiting for ${otherName} (${other.stepsDone}/4).`}</span>}
-          </form>
-        )}
+        <p className="faint small">Points: {settings.weights.view} per view, {settings.weights.like} per like, {settings.weights.comment} per comment, {settings.weights.follower} per new follower.</p>
+        {win.started && <Link href="/" className="btn">Go to the dashboard</Link>}
       </Step>
     </div>
   );

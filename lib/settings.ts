@@ -9,6 +9,8 @@ export type Settings = {
   timezone: string;
   syncIntervalHours: number;
   demoStart: string | null;
+  /** Followers each account had on the start day, typed in by hand (for a start date in the past). */
+  startFollowers: Partial<Record<"tiktok" | "instagram" | "youtube", number>>;
   lastSyncAt: string | null;
   lastSyncSummary: string | null;
 };
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   timezone: "Europe/Riga",
   syncIntervalHours: 3,
   demoStart: null,
+  startFollowers: {},
   lastSyncAt: null,
   lastSyncSummary: null,
 };
@@ -32,6 +35,7 @@ export async function getSettings(): Promise<Settings> {
   for (const r of rows) out[r.key] = r.value;
   const s = out as Settings;
   s.weights = { ...DEFAULT_WEIGHTS, ...(s.weights || {}) };
+  s.startFollowers = s.startFollowers || {};
   return s;
 }
 

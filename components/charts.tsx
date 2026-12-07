@@ -69,14 +69,16 @@ export function LineChart({ days, series, unit, height = 280 }: { days: string[]
 
   return (
     <div>
-      <div className="legend">
-        {series.map((s) => (
-          <span key={s.name}>
-            <i className="swatch" style={{ background: s.color }} />
-            {s.name}
-          </span>
-        ))}
-      </div>
+      {series.length > 1 && (
+        <div className="legend">
+          {series.map((s) => (
+            <span key={s.name}>
+              <i className="swatch" style={{ background: s.color }} />
+              {s.name}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="chart" ref={ref}>
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={`${unit} by day for ${series.map((s) => s.name).join(" and ")}`}>

@@ -1,22 +1,21 @@
 import { headers } from "next/headers";
-import Avatar from "@/components/Avatar";
 import { getWindow } from "@/lib/challenge";
 import { timeAgo } from "@/lib/format";
 import { igConfigured } from "@/lib/platforms/instagram";
 import { ttConfigured } from "@/lib/platforms/tiktok";
 import { ytConfigured } from "@/lib/platforms/youtube";
 import { getSettings } from "@/lib/settings";
-import { getSetupStatuses } from "@/lib/setup";
+import { dateToZonedLocal } from "@/lib/time";
 import { appUrl, redirectUri } from "@/lib/url";
 import {
   clearSampleData,
   loadSampleData,
   resetChallenge,
-  resetPlayer,
   resetWeights,
   saveChallenge,
+  saveStartFollowers,
+  setStart,
   saveWeights,
-  startNow,
   syncNow,
 } from "../actions";
 
@@ -28,7 +27,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   await requireMe();
   const s = await getSettings();
   const real = getWindow({ ...s, demoStart: null });
-  const statuses = await getSetupStatuses();
   const base = appUrl(await headers());
   const env = {
     core: !!process.env.SESSION_SECRET && !!process.env.APP_URL,
@@ -44,7 +42,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <div className="page-head">
         <div>
           <h1>Admin</h1>
-          <p>Site setup and challenge controls. Players set up their own profiles on <a href="/setup">My setup</a>.</p>
+          <p>Site setup and challenge controls. Your profile and accounts are on <a href="/setup">Setup</a>.</p>
         </div>
       </div>
       {msg && <div className="flash">{msg}</div>}
@@ -52,32 +50,38 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <section className="card card-pad">
         <h2>Challenge</h2>
         <p className="sub">
-          {!real.start && "Not started. It starts automatically when both players have finished their setup."}
+          {!real.start && "Not started. Pick a start date below; it can be in the past."}
+          {real.start && !real.started && `Starts ${fmt(real.start)}.`}
           {real.started && !real.finished && `Running: day ${real.dayIndex} of ${real.durationDays}. Started ${fmt(real.start!)}, ends ${fmt(real.end!)}.`}
           {real.finished && `Finished ${fmt(real.end!)}. Numbers are frozen.`}
         </p>
-        {statuses.map((st) => (
-          <div key={st.participant.id} className="waiting-row">
-            <Avatar name={st.profile ? st.participant.name : String(st.participant.slot)} color={st.participant.color} src={st.profile ? st.participant.avatar_url : null} size={36} />
-            <div>
-              <div style={{ fontWeight: 600 }}>{st.profile ? st.participant.name : `Player ${st.participant.slot}`}</div>
-              <div className="mini-steps">
-                <span className={st.profile ? "on" : ""}>Profile</span>
-                <span className={st.accounts ? "on" : ""}>Accounts</span>
-                <span className={st.connected ? "on" : ""}>Connected {st.connectedCount}/3</span>
-                <span className={st.ready ? "on" : ""}>Ready</span>
+        <form action={setStart} className="btn-row">
+          <input type="hidden" name="back" value="/admin" />
+          <input name="start" type="datetime-local" className="input" defaultValue={dateToZonedLocal(real.start ?? new Date(), s.timezone)} required style={{ width: "auto" }} aria-label="Challenge start" />
+          <button className="btn primary">{real.start ? "Change start date" : "Start challenge"}</button>
+        </form>
+        <h3 style={{ marginTop: 18, fontSize: 14 }}>Followers on the start day</h3>
+        <p className="sub">
+          Only needed when the start date is in the past: the site can&apos;t look up old follower counts, so new followers
+          are counted from these numbers. Leave a box empty to count from the first update instead.
+        </p>
+        <form action={saveStartFollowers} className="stack" style={{ gap: 12 }}>
+          <div className="form-row">
+            {(["tiktok", "instagram", "youtube"] as const).map((pl) => (
+              <div key={pl} className="field">
+                <label htmlFor={`sf-${pl}`}>{pl === "tiktok" ? "TikTok" : pl === "instagram" ? "Instagram" : "YouTube"}</label>
+                <input id={`sf-${pl}`} name={pl} type="number" min={0} className="input" defaultValue={s.startFollowers[pl] ?? ""} />
               </div>
-            </div>
-            <form action={resetPlayer}>
-              <input type="hidden" name="participant" value={st.participant.id} />
-              <button className="btn sm danger" title="Clears this player's profile and connected accounts">Reset player</button>
-            </form>
+            ))}
           </div>
-        ))}
-        <div className="btn-row" style={{ marginTop: 14 }}>
-          {!real.start && <form action={startNow}><button className="btn">Start now without waiting</button></form>}
-          {real.start && <form action={resetChallenge}><button className="btn danger">Reset challenge</button></form>}
-        </div>
+          <div><button className="btn">Save starting followers</button></div>
+        </form>
+        {real.start && (
+          <div className="btn-row" style={{ marginTop: 14 }}>
+            <form action={resetChallenge}><button className="btn danger" title="Clears the start date and daily history. Connected accounts stay.">Reset challenge</button></form>
+            <span className="faint small">Connected accounts are kept.</span>
+          </div>
+        )}
       </section>
 
       <section className="card card-pad">
@@ -105,14 +109,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <tr>
                 <td>Instagram</td>
                 <td style={{ textAlign: "left" }} className="muted">
-                  Meta app (Instagram API, Unified login): App ID and secret from App settings → Basic → <code>INSTAGRAM_APP_ID</code>, <code>INSTAGRAM_APP_SECRET</code>; configuration ID → <code>INSTAGRAM_CONFIG_ID</code>. Redirect URL <code>{redirectUri(base, "instagram")}</code>. Add both players as Instagram testers.
+                  Meta app (Instagram API, Unified login): App ID and secret from App settings → Basic → <code>INSTAGRAM_APP_ID</code>, <code>INSTAGRAM_APP_SECRET</code>; configuration ID → <code>INSTAGRAM_CONFIG_ID</code>. Redirect URL <code>{redirectUri(base, "instagram")}</code>. Add your Instagram account as an Instagram Tester.
                 </td>
                 <td><Env ok={env.instagram} /></td>
               </tr>
               <tr>
                 <td>TikTok</td>
                 <td style={{ textAlign: "left" }} className="muted">
-                  TikTok developer app (Login Kit + Display API) → <code>TIKTOK_CLIENT_KEY</code>, <code>TIKTOK_CLIENT_SECRET</code>. Redirect URL <code>{redirectUri(base, "tiktok")}</code>. Add both players as sandbox users.
+                  TikTok developer app (Login Kit + Display API) → <code>TIKTOK_CLIENT_KEY</code>, <code>TIKTOK_CLIENT_SECRET</code>. Redirect URL <code>{redirectUri(base, "tiktok")}</code>. Add your TikTok account as a sandbox target user.
                 </td>
                 <td><Env ok={env.tiktok} /></td>
               </tr>
