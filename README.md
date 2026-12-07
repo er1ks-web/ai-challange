@@ -1,7 +1,7 @@
 # AI Influencer Challenge
 
 > **Single-player mode.** `main` tracks one player's 30-day growth across TikTok, Instagram and
-> YouTube. The start date can be in the past (Setup step 4 or Admin), and starting follower counts
+> YouTube. The start date can be in the past (Setup step 3 or Admin), and starting follower counts
 > can be typed in on Admin. Resetting the challenge never removes connected accounts.
 > The original two-player version is on the **`two-player`** branch.
 

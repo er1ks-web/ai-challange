@@ -61,7 +61,7 @@ export async function saveProfile(f: FormData) {
   let avatarUrl = me.avatar_url;
   if (avatar === "remove") avatarUrl = null;
   else if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) && avatar.length < 400_000) avatarUrl = avatar;
-  await q("update participants set name=$2, color=$3, avatar_url=$4, profile_done=true where id=$1", [me.id, name, color, avatarUrl]);
+  await q("update participants set name=$2, color=$3, avatar_url=$4, profile_done=true, claimed_at=coalesce(claimed_at, now()) where id=$1", [me.id, name, color, avatarUrl]);
   done("/setup", "Profile saved");
 }
 

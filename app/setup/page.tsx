@@ -13,7 +13,7 @@ import { ytConfigured } from "@/lib/platforms/youtube";
 import { getSettings } from "@/lib/settings";
 import { getSetupStatuses } from "@/lib/setup";
 import { dateToZonedLocal } from "@/lib/time";
-import { connectYouTube, disconnect, saveProfile, setAccountsDone, setStart, syncOne } from "../actions";
+import { connectYouTube, disconnect, saveProfile, setStart, syncOne } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   const win = getWindow({ ...settings, demoStart: null });
   const configured: Record<Platform, boolean> = { tiktok: ttConfigured(), instagram: igConfigured(), youtube: ytConfigured() };
 
-  const steps = [mine.profile, mine.accounts, mine.connectedCount > 0, !!win.start];
+  const steps = [mine.profile, mine.connectedCount > 0, !!win.start];
   const active = steps.findIndex((d) => !d); // -1 = all done
   const startValue = dateToZonedLocal(win.start ?? new Date(), settings.timezone);
   const fmt = (d: Date) => d.toLocaleString("en-GB", { timeZone: settings.timezone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -66,23 +66,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         />
       </Step>
 
-      <Step n={2} title="Create your accounts" done={mine.accounts} active={active === 1}
-        summary={<span className="muted">TikTok, Instagram and YouTube created</span>}>
-        <p className="sub">Make one account per platform for your AI influencer. Use the same name everywhere if you can.</p>
-        <ol className="howto">
-          <li><strong>Email:</strong> make a new email address just for your influencer. It's easier to keep everything separate.</li>
-          <li><strong>TikTok:</strong> download the app and sign up with that email.</li>
-          <li><strong>Instagram:</strong> sign up, then switch to a <em>Creator</em> account: Profile → ☰ → Settings → <em>Account type and tools</em> → <em>Switch to professional account</em> → Creator. This is needed so the site can read your views.</li>
-          <li><strong>YouTube:</strong> sign in with the email, open your profile picture → <em>Create a channel</em>, pick the name and note your <em>@handle</em>.</li>
-          <li><strong>Profile:</strong> add your influencer's photo and a short bio on each.</li>
-        </ol>
-        <form action={setAccountsDone}>
-          <input type="hidden" name="value" value={mine.accounts ? "false" : "true"} />
-          <button className={`btn ${mine.accounts ? "" : "primary"}`}>{mine.accounts ? "Mark as not done" : "I've created all 3 accounts"}</button>
-        </form>
-      </Step>
-
-      <Step n={3} title="Connect your accounts" done={mine.connectedCount > 0} active={active === 2}
+      <Step n={2} title="Connect your accounts" done={mine.connectedCount > 0} active={active === 1}
         summary={<span className="muted">{mine.connectedCount} of 3 connected</span>}>
         <p className="sub">Log in once on each platform so your views update automatically. Only you see this.</p>
         {PLATFORMS.map((pl) => {
@@ -139,7 +123,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         </p>
       </Step>
 
-      <Step n={4} title="Start your challenge" done={!!win.start} active={active === 3}
+      <Step n={3} title="Start your challenge" done={!!win.start} active={active === 2}
         summary={<span className="muted">{win.start ? `Started ${fmt(win.start)}` : "Not started"}</span>}>
         <p className="sub">
           Pick when your {settings.durationDays} days started. It can be in the past if you&apos;re already in it: posts

@@ -24,7 +24,7 @@ export async function getSetupStatuses(): Promise<SetupStatus[]> {
     const mine = conns.filter((c) => c.participant_id === p.id);
     const connectedCount = PLATFORMS.filter((pl) => mine.some((c) => c.platform === pl)).length;
     const connected = connectedCount === PLATFORMS.length;
-    const profile = !!p.claimed_at && p.profile_done;
+    const profile = p.profile_done;
     const accounts = p.accounts_done;
     const ready = !!p.ready_at && profile && accounts && connected;
     return {
